@@ -47,7 +47,7 @@ chore: upgrade FastAPI to 0.120
 
 We follow [GitHub Flow](https://docs.github.com/en/get-started/using-github/github-flow):
 
-- `main` is always deployable — every merge deploys to Staging automatically
+- `main` is always deployable — merging does not deploy anything
 - Create feature branches from `main`, open a PR back into `main`
 - Production releases are created by maintainers as a GitHub Release from a tag on `main` — publishing the release triggers the Production deployment
 

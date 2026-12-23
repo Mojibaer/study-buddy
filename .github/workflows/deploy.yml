@@ -1,41 +1,18 @@
 name: Deploy
 
 on:
-  push:
-    branches: [main]
   release:
     types: [published]
+  # Manual run from main, e.g. to deploy without cutting a release.
+  workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
   IMAGE_BASE: ghcr.io/mojibaer/study-buddy
 
 jobs:
-  # push to main -> staging, release -> production
-  setup:
-    runs-on: ubuntu-latest
-    outputs:
-      env_name: ${{ steps.pick.outputs.env_name }}
-      tag: ${{ steps.pick.outputs.tag }}
-      deploy_dir: ${{ steps.pick.outputs.deploy_dir }}
-      compose_dir: ${{ steps.pick.outputs.compose_dir }}
-    steps:
-      - id: pick
-        run: |
-          if [ "${{ github.event_name }}" = "release" ]; then
-            echo "env_name=production" >> "$GITHUB_OUTPUT"
-            echo "tag=prod" >> "$GITHUB_OUTPUT"
-            echo "deploy_dir=/home/studybuddy/production" >> "$GITHUB_OUTPUT"
-            echo "compose_dir=docker/server/prod" >> "$GITHUB_OUTPUT"
-          else
-            echo "env_name=staging" >> "$GITHUB_OUTPUT"
-            echo "tag=staging" >> "$GITHUB_OUTPUT"
-            echo "deploy_dir=/home/studybuddy/staging" >> "$GITHUB_OUTPUT"
-            echo "compose_dir=docker/server/staging" >> "$GITHUB_OUTPUT"
-          fi
-
   build:
-    needs: setup
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -59,25 +36,31 @@ jobs:
           context: ./${{ matrix.service }}
           target: prod
           push: true
-          tags: ${{ env.IMAGE_BASE }}-${{ matrix.service }}:${{ needs.setup.outputs.tag }}
-          cache-from: type=gha,scope=${{ matrix.service }}-${{ needs.setup.outputs.tag }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.service }}-${{ needs.setup.outputs.tag }}
+          tags: ${{ env.IMAGE_BASE }}-${{ matrix.service }}:prod
+          cache-from: type=gha,scope=${{ matrix.service }}-prod
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}-prod
 
   deploy:
-    needs: [setup, build]
+    needs: build
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy to ${{ needs.setup.outputs.env_name }}
-        uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
-          script: |
-            set -e
-            cd ${{ needs.setup.outputs.deploy_dir }}
-            git pull origin main
-            cd ${{ needs.setup.outputs.compose_dir }}
-            docker compose pull backend frontend
-            docker compose up -d
-            docker image prune -f
+      - name: Deploy to production
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        # The key can only run ~/.local/bin/deploy-studybuddy.sh on the server,
+        # which accepts "deploy production". The deployment steps live in that script.
+        run: |
+          umask 077
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$RUNNER_TEMP/deploy_key"
+          # Public host key of the server (not a secret).
+          echo "studybuddy-server ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMnAS79dGw2Re2JcEUajmqGHZ8SITIWwx+0Spvh0ulI3" > "$RUNNER_TEMP/known_hosts"
+          ssh -i "$RUNNER_TEMP/deploy_key" \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o ServerAliveInterval=30 \
+            -o HostKeyAlias=studybuddy-server \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            "$SERVER_USER@$SERVER_HOST" "deploy production"
