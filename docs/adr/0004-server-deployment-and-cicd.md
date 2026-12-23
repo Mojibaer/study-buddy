@@ -3,6 +3,9 @@
 **Status:** Accepted
 **Date:** 2026-06-23
 **Issue:** DEPLOY-00
+**Update 2026-12-23:** The staging environment was removed. Production is the only
+environment; it deploys on a GitHub release or a manual workflow run. The staging
+parts below are kept as history.
 
 ## Context
 

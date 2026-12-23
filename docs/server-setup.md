@@ -2,23 +2,19 @@
 
 ## Overview
 
-Study Buddy runs on a Strato VPS. Backend and frontend are deployed as systemd services behind Nginx. Infrastructure services (PostgreSQL, Redis, Weaviate, MinIO) run as Docker containers.
+Study Buddy runs on a Strato VPS. Backend, frontend, and infrastructure services (PostgreSQL, Redis, Weaviate, MinIO) run as Docker containers behind Nginx. Production is the only environment on the server.
 
 ## Server Layout
 
 ```
 /home/studybuddy/
-├── live/       # Production deployment
-│   ├── backend/
-│   └── frontend/
-└── staging/    # Staging deployment
-    ├── backend/
-    └── frontend/
+├── production/  # Production checkout and compose stack
+└── shared/      # Checkout used for the MinIO stack
 ```
 
 ## Infrastructure Services
 
-PostgreSQL, Redis, and Weaviate run via Docker Compose. MinIO runs from its own compose file — it is shared across the live and staging deployments. See [docker/server/](../docker/server/) for the compose files.
+PostgreSQL, Redis, and Weaviate run via Docker Compose. MinIO runs from its own compose file. See [docker/server/](../docker/server/) for the compose files.
 
 ```bash
 # PostgreSQL, Redis, Weaviate
@@ -36,8 +32,8 @@ All secrets are managed via [Infisical](https://infisical.com/). The backend rea
 
 Deployments are triggered automatically via GitHub Actions:
 
-- **Push to `main`** → deploys to Staging
 - **GitHub Release (published)** → deploys to Production
+- **Manual run** of the `Deploy` workflow on `main` → deploys to Production
 
 To release to Production: create a tag on `main` and publish a GitHub Release from it.
 
@@ -47,25 +43,13 @@ Required GitHub Secrets:
 |---|---|
 | `SERVER_HOST` | Server IP or hostname |
 | `SERVER_USER` | SSH user |
-| `SERVER_SSH_KEY` | Private SSH key for deployment |
+| `DEPLOY_SSH_KEY` | Private SSH key for deployment, restricted on the server to `~/.local/bin/deploy-studybuddy.sh` |
 
-## Systemd Services
-
-| Service | Description |
-|---|---|
-| `studybuddy-backend` | FastAPI backend — Production |
-| `studybuddy-frontend` | Next.js frontend — Production |
-| `studybuddy-staging-backend` | FastAPI backend — Staging |
-| `studybuddy-staging-frontend` | Next.js frontend — Staging |
+## Logs and Restarts
 
 ```bash
-# View logs
-sudo journalctl -u studybuddy-backend -f
-sudo journalctl -u studybuddy-frontend -f
-
-# Restart manually
-sudo systemctl restart studybuddy-backend
-sudo systemctl restart studybuddy-frontend
+docker logs -f studybuddy-backend
+docker restart studybuddy-backend
 ```
 
 ## Nginx
